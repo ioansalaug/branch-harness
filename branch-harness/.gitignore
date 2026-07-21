@@ -1,0 +1,9 @@
+.venv/
+.warehouse/
+evidence/
+.env
+__pycache__/
+*.pyc
+keys/
+.pytest_cache/
+.nats/

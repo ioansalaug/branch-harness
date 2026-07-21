@@ -1,0 +1,29 @@
+{
+  "rule_version": "v1",
+  "description": "Tiered gate policy. Tier depth is a function of a risk score computed from the branch diff (P6). Verdicts stamp this rule_version (P7).",
+  "risk_score": {
+    "comment": "Weighted sum of diff-derived signals -> 0..100. Inputs come only from the diff and estate metadata, never from agent self-reports.",
+    "weights": {
+      "tables_touched": 8,
+      "row_delta_per_1k": 5,
+      "schema_changed": 40,
+      "sensitivity_pii_touched": 25
+    },
+    "cap": 100
+  },
+  "tier_thresholds": {
+    "comment": "Minimum risk score at which each tier becomes required. Tier 0 always runs.",
+    "tier0_structural": 0,
+    "tier1_deterministic_dq": 1,
+    "tier2_statistical": 20
+  },
+  "promotion": {
+    "comment": "A branch is promoted only if every required tier passes.",
+    "require_all_required_tiers_pass": true
+  },
+  "tier2_statistical": {
+    "null_rate_abs_increase_max": 0.02,
+    "distribution_l1_max": 0.6,
+    "volume_multiplier_max": 10.0
+  }
+}

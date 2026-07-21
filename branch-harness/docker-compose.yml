@@ -1,0 +1,55 @@
+# Nessie (integrated Iceberg REST catalog, in-memory version store) backed by MinIO (S3).
+# Nessie's catalog only supports object-store schemes (s3/gcs/adls) — not file:// — so the
+# warehouse lives in a MinIO bucket. This is also the more faithful substrate for the
+# "cell wall / vended credential" model (P3): storage access is S3, scoped by bucket/prefix.
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: branch-harness-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # S3 API (PyIceberg clients use http://localhost:9000)
+      - "9001:9001"   # console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: create the warehouse bucket, then exit.
+  createbucket:
+    image: minio/mc:latest
+    container_name: branch-harness-createbucket
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin &&
+      mc mb --ignore-existing local/warehouse &&
+      echo 'bucket warehouse ready'"
+
+  nessie:
+    image: ghcr.io/projectnessie/nessie:0.104.2
+    container_name: branch-harness-nessie
+    depends_on:
+      createbucket:
+        condition: service_completed_successfully
+    ports:
+      - "19120:19120"
+    environment:
+      # Catalog config comes from the mounted properties file (map keys can't be set
+      # via env vars). Iceberg REST is served at /iceberg/{ref}. The S3 secret's
+      # name/secret go here as env vars (the env source skips the strict unknown-root
+      # validation that rejects nessie.catalog.secrets.* in a properties file).
+      QUARKUS_CONFIG_LOCATIONS: /config/application.properties
+    volumes:
+      - "./nessie/application.properties:/config/application.properties:ro"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:19120/api/v2/config"]
+      interval: 5s
+      timeout: 3s
+      retries: 20

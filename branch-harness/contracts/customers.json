@@ -1,0 +1,23 @@
+{
+  "table": "customers",
+  "namespace": "sales",
+  "schema": [
+    {"name": "id", "type": "long", "required": true},
+    {"name": "name", "type": "string", "required": true},
+    {"name": "email", "type": "string", "required": true},
+    {"name": "country", "type": "string", "required": true},
+    {"name": "signup_ts", "type": "timestamp", "required": true}
+  ],
+  "sensitivity": {
+    "email": "PII",
+    "name": "PII"
+  },
+  "dq_rules": [
+    {"id": "id_not_null", "kind": "not_null", "column": "id"},
+    {"id": "id_unique", "kind": "unique", "column": "id"},
+    {"id": "email_not_null", "kind": "not_null", "column": "email"},
+    {"id": "name_not_null", "kind": "not_null", "column": "name"},
+    {"id": "country_allowed", "kind": "allowed_values", "column": "country",
+     "values": ["US", "GB", "DE", "FR", "CA", "AU", "JP", "BR", "IN", "NL"]}
+  ]
+}

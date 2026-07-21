@@ -1,0 +1,35 @@
+[project]
+name = "branch-harness"
+version = "0.1.0"
+description = "Local branch-sandboxed agent harness with evaluator-gated promotion (reference-architecture sample app)"
+readme = "README.md"
+# Pinned below 3.13 so pyiceberg / pyarrow / duckdb binary wheels resolve cleanly.
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "pyiceberg[pyarrow]>=0.9",
+    "s3fs>=2024.6",
+    "duckdb>=1.1",
+    "nats-py>=2.9",
+    "claude-agent-sdk>=0.1",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "cryptography>=43",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+branch-harness = "branch_harness.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/branch_harness"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
