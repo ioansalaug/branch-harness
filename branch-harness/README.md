@@ -1,5 +1,7 @@
 # branch-harness
 
+[![GitHub repo](https://img.shields.io/badge/GitHub-ioansalaug%2Fbranch--harness-181717?logo=github)](https://github.com/ioansalaug/branch-harness)
+
 A **faithful-but-local** sample app for the *Branch-Sandboxed Agents with Evaluator-Gated
 Promotion* reference architecture. AI agents do data work inside catalog-level **branches**
 of a local Iceberg lakehouse, and promotion to `main` is gated exclusively by a versioned,
