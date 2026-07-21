@@ -79,11 +79,15 @@ class LiveTracer:
         elif ev.kind is StepKind.BRANCH:
             self._kv({"branch": d.get("branch"), "from": _short(d.get("fork_commit"))})
         elif ev.kind is StepKind.WORK:
-            rows = d.get("added_rows", [])
-            self.console.print(f"  rows written to branch: [bold]{len(rows)}[/]"
-                               + (f"  (agent: {d.get('worker_mode')})" if d.get("worker_mode") else ""))
+            rows = d.get("appended_rows", [])
+            mode = f"  (agent: {d.get('worker_mode')})" if d.get("worker_mode") else ""
+            self.console.print(f"  rows appended by worker: [bold]{d.get('appended', len(rows))}[/]{mode}")
+            if d.get("dup_keys"):
+                self.console.print(f"    [dim]{d.get('new_keys')} new id, "
+                                   f"{d.get('dup_keys')} duplicate-key (id already on main@fork)[/]")
             if rows:
-                self._rows_table(rows, title="exact rows added")
+                self._rows_table(rows, title="rows appended (branch − fork)",
+                                 mark_new_key=bool(d.get("dup_keys")))
         elif ev.kind is StepKind.FREEZE:
             self._kv({"gate": " → ".join(d.get("transitions", [])),
                       "lease": d.get("lease_state", ""),
@@ -121,17 +125,24 @@ class LiveTracer:
                 continue
             self.console.print(f"    [dim]{k}:[/] {v}")
 
-    def _rows_table(self, rows: list[dict], title: str) -> None:
+    def _rows_table(self, rows: list[dict], title: str, mark_new_key: bool = False) -> None:
         if not rows:
             return
-        cols = list(rows[0].keys())
+        # Never render the internal _new_key tag as a data column.
+        cols = [c for c in rows[0].keys() if c != "_new_key"]
         t = Table(title=title, title_style="dim", show_edge=True, header_style="bold")
+        if mark_new_key:
+            t.add_column("kind")
         for c in cols:
             t.add_column(str(c))
         for r in rows[:12]:
-            t.add_row(*[_cell(r.get(c)) for c in cols])
+            prefix = []
+            if mark_new_key:
+                prefix = ["[green]new[/]" if r.get("_new_key") else "[yellow]dup-key[/]"]
+            t.add_row(*prefix, *[_cell(r.get(c)) for c in cols])
         if len(rows) > 12:
-            t.add_row(*["…"] + [""] * (len(cols) - 1))
+            span = len(cols) + (1 if mark_new_key else 0)
+            t.add_row(*["…"] + [""] * (span - 1))
         self.console.print(t)
 
     def _tier_checks(self, checks: list[dict]) -> None:

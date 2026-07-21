@@ -120,9 +120,12 @@ class Catalog:
     def row_count(self, ref: str, table: str) -> int:
         return self.scan_arrow(ref, table).num_rows
 
-    def added_rows(self, branch: str, table: str, fork_ref: str, key: str = "id") -> list[dict]:
-        """Rows present on `branch` but not on `fork_ref` (the pinned fork commit), by `key`.
-        This is the exact data delta a run introduced — an anti-join via DuckDB."""
+    def appended_rows(self, branch: str, table: str, fork_ref: str, key: str = "id") -> list[dict]:
+        """The exact rows the worker appended: the multiset difference (branch − fork) over
+        all columns (append-only ⇒ this is precisely what was written). Uses ``EXCEPT ALL``
+        so a row that duplicates an existing key still shows (it differs in other columns).
+        Each row is tagged ``_new_key`` (its ``key`` did not exist on the fork) so the
+        renderer can distinguish net-new rows from duplicate-key writes."""
         import duckdb
 
         branch_arrow = self.scan_arrow(branch, table)
@@ -131,11 +134,12 @@ class Catalog:
         con.register("b", branch_arrow)
         con.register("f", fork_arrow)
         rows = con.execute(
-            f'SELECT b.* FROM b LEFT JOIN f USING ("{key}") '
-            f'WHERE f."{key}" IS NULL ORDER BY b."{key}"'
+            f'SELECT * FROM (SELECT * FROM b EXCEPT ALL SELECT * FROM f) ORDER BY "{key}"'
         ).fetch_arrow_table().to_pylist()
+        fork_keys = set(con.execute(f'SELECT "{key}" FROM f').fetch_arrow_table().to_pydict()[key])
         con.close()
-        for r in rows:  # make timestamps JSON/print friendly
+        for r in rows:  # tag new-vs-duplicate key; make timestamps print-friendly
+            r["_new_key"] = r.get(key) not in fork_keys
             for k, v in list(r.items()):
                 if hasattr(v, "isoformat"):
                     r[k] = v.isoformat()

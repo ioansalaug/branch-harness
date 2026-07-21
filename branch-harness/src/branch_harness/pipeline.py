@@ -99,11 +99,14 @@ class Pipeline:
 
         head = self.catalog.ref_head(branch)
         branch_rows = self.catalog.row_count(branch, table)
-        added = self.catalog.added_rows(branch, table, f"main@{fork}")
+        appended = self.catalog.appended_rows(branch, table, f"main@{fork}")
+        new_keys = sum(1 for r in appended if r.get("_new_key"))
+        dup_keys = len(appended) - new_keys
         emit(on_event, StepEvent(
             kind=StepKind.WORK, phase=Phase.END, title="Worker writes rows in the branch",
-            detail=f"{len(added)} rows added to {branch}",
-            data={"added_rows": added, "worker_mode": worker_mode}))
+            detail=f"{len(appended)} rows appended to {branch}",
+            data={"appended_rows": appended, "appended": len(appended),
+                  "new_keys": new_keys, "dup_keys": dup_keys, "worker_mode": worker_mode}))
 
         # 4. Terminal gate request (§6.4).
         req = GateRequest(task_id=spec.task_id, branch=branch, head_hash=head)
