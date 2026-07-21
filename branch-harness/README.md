@@ -24,6 +24,7 @@ tiered evaluation harness.
 | Coordination fabric | NATS JetStream (`nats-server -js`) — streams + KV with revision CAS |
 | Worker | Claude Agent SDK (`claude-agent-sdk`), **OAuth-token auth** |
 | Evaluation engine | PyIceberg + DuckDB |
+| Live visualization | `rich` — real-time per-run trace (`watch` command) |
 
 ## Prerequisites
 
@@ -47,8 +48,27 @@ docker compose up -d               # MinIO + bucket + Nessie on :19120
 uv run branch-harness bootstrap    # create streams/KV, seed main.customers (8 rows)
 uv run branch-harness demo         # scripted end-to-end demo (no token needed)
 uv run branch-harness demo --llm   # scenario A uses the real Claude Agent SDK worker
+uv run branch-harness watch clean  # run ONE task and watch it execute live (see below)
 uv run branch-harness clean        # delete any leftover agent/* branches
 ```
+
+## Watching a run live
+
+`watch` drives a single task through the harness and renders each step in real time,
+showing the **exact changes**: the rows the worker wrote (branch − fork diff), the
+gate-state transitions, which rows/values tripped which data-quality rule, the signed
+verdict, and the merge (or reject).
+
+```bash
+uv run branch-harness watch clean            # 2 valid rows -> PASS -> merge
+uv run branch-harness watch buggy            # dup id + bad country -> tier-1 FAIL (shows offending rows)
+uv run branch-harness watch gaming           # writes 2, claims 5 -> surveyor divergence
+uv run branch-harness watch clean --llm       # the real Claude Agent SDK worker (spinner during its turn)
+uv run branch-harness watch clean --keep-branch   # don't delete the agent branch afterward
+```
+
+Each step prints as it happens (step 3 shows an "exact rows added" table; a failing tier
+shows the offending rows), so you see the run unfold rather than a post-hoc summary.
 
 ## What the demo shows
 

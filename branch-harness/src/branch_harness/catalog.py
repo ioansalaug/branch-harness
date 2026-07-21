@@ -120,6 +120,27 @@ class Catalog:
     def row_count(self, ref: str, table: str) -> int:
         return self.scan_arrow(ref, table).num_rows
 
+    def added_rows(self, branch: str, table: str, fork_ref: str, key: str = "id") -> list[dict]:
+        """Rows present on `branch` but not on `fork_ref` (the pinned fork commit), by `key`.
+        This is the exact data delta a run introduced — an anti-join via DuckDB."""
+        import duckdb
+
+        branch_arrow = self.scan_arrow(branch, table)
+        fork_arrow = self.scan_arrow(fork_ref, table)
+        con = duckdb.connect()
+        con.register("b", branch_arrow)
+        con.register("f", fork_arrow)
+        rows = con.execute(
+            f'SELECT b.* FROM b LEFT JOIN f USING ("{key}") '
+            f'WHERE f."{key}" IS NULL ORDER BY b."{key}"'
+        ).fetch_arrow_table().to_pylist()
+        con.close()
+        for r in rows:  # make timestamps JSON/print friendly
+            for k, v in list(r.items()):
+                if hasattr(v, "isoformat"):
+                    r[k] = v.isoformat()
+        return rows
+
     def schema_fields(self, ref: str, table: str) -> list[tuple[str, str, bool]]:
         """(name, iceberg-type-str, required) for each column."""
         tbl = self.load_table(ref, table)

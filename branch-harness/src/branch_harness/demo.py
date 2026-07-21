@@ -25,30 +25,14 @@ from .pipeline import Pipeline, TaskRun
 from .policy import load_policy
 from .provisioner import Provisioner
 from .runner import Runner
+from .scenarios import TABLE, next_ids as _next_ids, rows as _rows
 from .worker import ContainmentError, WorkerContext, guarded_append, run_scripted
 
-TABLE = "sales.customers"
 _RULE = "\n" + "─" * 78
 
 
 def _hdr(title: str) -> None:
     print(f"{_RULE}\n {title}{_RULE}")
-
-
-def _next_ids(cat: Catalog, n: int) -> list[int]:
-    arrow = cat.scan_arrow("main", TABLE)
-    existing = [v.as_py() for v in arrow["id"]] if arrow.num_rows else [0]
-    start = max(existing) + 1
-    return list(range(start, start + n))
-
-
-def _rows(ids: list[int], country: str = "US") -> list[dict]:
-    base = dt.datetime(2026, 4, 1)
-    return [
-        {"id": i, "name": f"Customer {i}", "email": f"c{i}@example.com",
-         "country": country, "signup_ts": (base + dt.timedelta(days=k)).date().isoformat()}
-        for k, i in enumerate(ids)
-    ]
 
 
 def _print_run(run: TaskRun) -> None:

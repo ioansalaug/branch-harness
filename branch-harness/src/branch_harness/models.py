@@ -123,6 +123,7 @@ class TierResult(BaseModel):
     passed: bool
     checks: list[dict[str, Any]] = Field(default_factory=list)
     detail: str = ""
+    offending: list[dict[str, Any]] = Field(default_factory=list)  # sample rows that failed
 
 
 class Decision(str, Enum):

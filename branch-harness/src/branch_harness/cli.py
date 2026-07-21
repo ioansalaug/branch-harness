@@ -13,6 +13,7 @@ import asyncio
 from .bootstrapping import bootstrap
 from .catalog import Catalog
 from .demo import run_demo
+from .watch import run_watch
 
 
 def _clean() -> None:
@@ -35,6 +36,14 @@ def main() -> None:
     demo_p = sub.add_parser("demo", help="run the end-to-end demonstration")
     demo_p.add_argument("--llm", action="store_true",
                         help="run scenario A with the Claude Agent SDK worker (needs OAuth token)")
+    watch_p = sub.add_parser("watch", help="run ONE task and render it live as it executes")
+    watch_p.add_argument("scenario", nargs="?", default="clean",
+                         choices=["clean", "buggy", "gaming"],
+                         help="which task to run (default: clean)")
+    watch_p.add_argument("--llm", action="store_true",
+                         help="drive the worker with the Claude Agent SDK (needs OAuth token)")
+    watch_p.add_argument("--keep-branch", action="store_true",
+                         help="do not delete the agent branch afterward")
     sub.add_parser("clean", help="delete leftover agent/* branches")
 
     args = parser.parse_args()
@@ -42,6 +51,8 @@ def main() -> None:
         asyncio.run(bootstrap())
     elif args.command == "demo":
         asyncio.run(run_demo(use_llm=args.llm))
+    elif args.command == "watch":
+        asyncio.run(run_watch(args.scenario, use_llm=args.llm, keep_branch=args.keep_branch))
     elif args.command == "clean":
         _clean()
 

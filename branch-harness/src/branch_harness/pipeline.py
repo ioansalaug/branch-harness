@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from .catalog import Catalog
 from .contract import load_contract
+from .events import OnEvent, Phase, Status, StepEvent, StepKind, emit
 from .fabric import SUBJ_GATE_REQUESTS, Fabric
 from .models import GateRequest, Verdict
 from .orchestrator import Orchestrator
@@ -56,6 +57,7 @@ class Pipeline:
         use_llm: bool = False,
         gaming_inflate: int = 0,
         policy: GatePolicy | None = None,
+        on_event: OnEvent | None = None,
     ) -> TaskRun:
         policy = policy or load_policy()
         contract = load_contract(table.split(".")[-1])
@@ -65,12 +67,24 @@ class Pipeline:
         fork = self.catalog.ref_head("main")
         spec = self.orch.build_task(instruction, table, fork, policy.rule_version)
         await self.orch.dispatch(spec)
+        emit(on_event, StepEvent(
+            kind=StepKind.DISPATCH, title="Dispatch signed task spec",
+            detail=f"tasks.dispatch.{spec.domain}",
+            data={"task_id": spec.task_id, "domain": spec.domain,
+                  "write_allowlist": spec.write_allowlist, "fork_commit": fork}))
 
         # 2. Provisioner creates the branch, lease, and vended credential (§6.2).
         branch, cred = await self.prov.provision(spec)
+        emit(on_event, StepEvent(
+            kind=StepKind.BRANCH, title="Provision branch + lease + vended credential",
+            detail=branch, data={"branch": branch, "fork_commit": fork}))
         ctx = WorkerContext(self.catalog, self.fabric, cred, branch, table, contract)
 
         # 3. Worker performs the task inside the branch (§6.3).
+        emit(on_event, StepEvent(
+            kind=StepKind.WORK, phase=Phase.START, title="Worker writes rows in the branch",
+            status=Status.RUNNING,
+            detail="agent is working…" if use_llm else "writing rows…"))
         if use_llm:
             from .config import get_settings
             s = get_settings()
@@ -85,26 +99,45 @@ class Pipeline:
 
         head = self.catalog.ref_head(branch)
         branch_rows = self.catalog.row_count(branch, table)
+        added = self.catalog.added_rows(branch, table, f"main@{fork}")
+        emit(on_event, StepEvent(
+            kind=StepKind.WORK, phase=Phase.END, title="Worker writes rows in the branch",
+            detail=f"{len(added)} rows added to {branch}",
+            data={"added_rows": added, "worker_mode": worker_mode}))
 
         # 4. Terminal gate request (§6.4).
         req = GateRequest(task_id=spec.task_id, branch=branch, head_hash=head)
         await self.fabric.publish(SUBJ_GATE_REQUESTS, req)
 
         # 5. Runner freezes, risk-scores, runs tiers, signs the verdict (§6.5–6.6).
-        verdict = await self.runner.evaluate(req, policy)
+        verdict = await self.runner.evaluate(req, policy, on_event=on_event)
 
         # 6. Promoter merges on verified PASS, or rejects (§6.7).
         outcome = await self.promoter.handle(verdict)
+        main_after = self.catalog.row_count("main", table)
+        _pstatus = {"promoted": Status.OK, "rejected": Status.FAIL, "conflict": Status.WARN}
+        emit(on_event, StepEvent(
+            kind=StepKind.PROMOTE, title="Promoter merges (or rejects)",
+            status=_pstatus.get(outcome.action, Status.WARN), detail=outcome.detail,
+            data={"action": outcome.action, "merged_hash": outcome.merged_hash,
+                  "main_before": main_before, "main_after": main_after}))
 
         # 7. Surveyor reconciles claims vs. catalog truth (§6.8).
         divergence = await self.surveyor.reconcile(branch, table, main_before)
+        emit(on_event, StepEvent(
+            kind=StepKind.SURVEY, title="Surveyor reconciles claims vs. catalog",
+            status=Status.WARN if divergence is not None else Status.OK,
+            detail=(divergence.detail if divergence is not None else "claims match catalog"),
+            data=({"divergence": True, "claimed": divergence.claimed,
+                   "observed": divergence.observed} if divergence is not None
+                  else {"divergence": False})))
 
         return TaskRun(
             task_id=spec.task_id,
             branch=branch,
             table=table,
             main_before=main_before,
-            main_after=self.catalog.row_count("main", table),
+            main_after=main_after,
             branch_rows=branch_rows,
             verdict=verdict,
             outcome=outcome,

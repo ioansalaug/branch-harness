@@ -163,6 +163,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyiceberg", extra = ["pyarrow"] },
+    { name = "rich" },
     { name = "s3fs" },
 ]
 
@@ -182,6 +183,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.3" },
     { name = "pyiceberg", extras = ["pyarrow"], specifier = ">=0.9" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "rich", specifier = ">=13" },
     { name = "s3fs", specifier = ">=2024.6" },
 ]
 provides-extras = ["dev"]
